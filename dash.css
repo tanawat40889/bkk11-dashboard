@@ -19,6 +19,8 @@
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; }
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 body { background: var(--color-bg); color: var(--color-fg); font-family: var(--font-anthropic-sans); }
 #dash-root { width: 100%; padding: 16px; }
 .dash-skeleton { opacity: .35; }
+@media (max-width: 640px) { #dash-root { padding: 8px; } }
