@@ -137,6 +137,43 @@
 .sd .share-row .url{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--color-fg-muted);font-size:calc(var(--sd-fs) * .85);font-weight:400}
 .sd .share-row .exp-btn{flex:none}
 .sd .fail::before{content:"";width:.375rem;height:.375rem;border-radius:50%;background:var(--color-bad)}
+.sd{--sd-ax:var(--sd-fs)}
+.sd .chart-sc{overflow-x:auto;overflow-y:hidden;-webkit-overflow-scrolling:touch}
+.sd .chart-sc svg{display:block}
+.exporting .chart-sc{overflow:visible !important}
+/* Phones: the desktop look above stays as it is; this only applies to narrow screens. */
+@media (max-width:640px){
+  .sd{--sd-t:calc(var(--cds-font-size-title) * 1.05);--sd-ax:13px;gap:var(--cds-gap-md)}
+  .sd .card{padding:var(--cds-pad-md)}
+  .sd .tiles{grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--cds-gap-sm)}
+  .sd .tile .lab,.sd .tile .sub,.sd .tile .yoy{font-size:var(--cds-font-size-body)}
+  .sd .filters,.sd .tb-tools{gap:var(--cds-gap-sm) var(--cds-gap-md);margin-bottom:var(--cds-gap-md)}
+  .sd .chart{min-height:400px}
+  .sd .tw{max-height:70vh}
+  .sd table{font-size:var(--cds-font-size-body)}
+  .sd th,.sd td{padding:6px}
+  .sd .tw thead th{white-space:normal;padding-top:12px}
+  .sd .tw th:first-child,.sd .tw td:first-child{white-space:normal}
+  .sd .tw thead th:first-child{width:6.5rem}
+  .sd td.tb{padding-left:var(--cds-pad-md)}
+  .sd .badge{font-size:0;padding:0 5px;margin-left:4px}
+  .sd .badge::before{content:"▲";font-size:var(--cds-font-size-caption)}
+  .sd tr.grp-all td,.sd tr.grp-phak td{font-size:var(--sd-fs)}
+  .sd .tb-tools{position:relative}
+  .sd .colmgr{position:static}
+  .sd .colmgr-box{left:0;right:0;min-width:0;max-height:60vh}
+  .sd #colmgr-list label{white-space:normal}
+  .sd .menu-box{max-width:calc(100vw - 32px)}
+  .sd .menu-box button{white-space:normal}
+}
+@media (max-width:330px){ .sd .tiles{grid-template-columns:1fr} }
+/* Bigger tap targets on phones and touch screens. */
+@media (max-width:640px),(pointer:coarse){
+  .sd .seg button,.sd .exp-btn,.sd .colmgr summary,.sd .menu summary,.sd .colmgr-acts button{min-height:40px}
+  .sd .colmgr summary,.sd .menu summary{display:flex;align-items:center}
+  .sd .khet-pick select{min-height:40px}
+  .sd .chk,.sd #colmgr-list label{min-height:40px}
+}
 </style>
 
 <style>
@@ -179,7 +216,7 @@
     <label class="chk"><input type="checkbox" id="opt-tl"> แสดงต่อเนื่องตั้งแต่ปี 2568</label>
     <label class="chk"><input type="checkbox" id="opt-new"> ดูเฉพาะเพื่อนสมาชิกใหม่</label></div>
     <div class="legend" id="legend"></div>
-    <div class="chart" id="chart" data-source="monthly"><div class="tip no-export"></div></div>
+    <div class="chart" id="chart" data-source="monthly"><div class="chart-sc"></div><div class="tip no-export"></div></div>
     <div class="tw" style="margin-top:var(--cds-gap-md)">
       <table id="monthly-table" data-source="monthly" data-row-key="key">
         <thead><tr id="mt-head"></tr></thead>
@@ -618,6 +655,9 @@ document.getElementById('m-xlsx').addEventListener('click', async e => {
   dlg.addEventListener('click', e => { if (e.target === dlg) dlg.close(); });
 })();
 
+// On a touch screen the chart's tooltip stays until a tap lands somewhere else.
+document.addEventListener('pointerdown', e => { const c = document.getElementById('chart'); if (c && !c.contains(e.target)) c.querySelector('.tip').style.display = 'none'; });
+
 dash.onData(() => {
   const scope = dash.params().scope || 'รวมภาค';
   btnBox.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.textContent === scope)));
@@ -692,25 +732,33 @@ dash.onData(() => {
     keys.map(c => [c, FN[c]]).forEach(([c, n]) => { const s = document.createElement('span'); const w = document.createElement('i'); w.className='sw'; w.style.background = COL[c]; s.append(w, n); leg.appendChild(s); });
     if (!TL) { const s = document.createElement('span'); const w = document.createElement('i'); w.className='sw'; w.style.background = 'transparent'; w.style.borderTop = '3px dashed var(--color-fg)'; w.style.height = '0'; w.style.verticalAlign = 'middle'; w.style.width = '22px'; s.append(w, (NW ? 'เพื่อนสมาชิกใหม่' : 'ยอดรวม') + 'ปี 2568'); leg.appendChild(s); }
     // chart
-    const W = chart.clientWidth, H = 520, mg = {t: 40, r: 8, b: TL ? 84 : 48, l: 8};
-    const svg = d3.select(chart).insert('svg', '.tip').attr('width','100%').attr('viewBox', `0 0 ${W} ${H}`);
+    // Phones get a shorter chart, smaller axis text, and a minimum bar width; when the bars don't fit, the chart scrolls sideways in its own box.
+    const narrow = window.matchMedia('(max-width: 640px)').matches;
+    const W = chart.clientWidth, H = narrow ? 400 : 520, mg = {t: 40, r: 8, b: TL ? 84 : 48, l: 8};
+    const svg = d3.select(chart.querySelector('.chart-sc')).append('svg').attr('width','100%').attr('viewBox', `0 0 ${W} ${H}`);
     const stack = d3.stack().keys(keys)(bars);
     const ymax = Math.max(d3.max(bars, val), TL ? 0 : d3.max(series, pval));
     const y = d3.scaleLinear([0, ymax * 1.1], [H - mg.b, mg.t]).nice();
     const yAxis = svg.append('g').call(d3.axisLeft(y).ticks(5).tickSize(0)).attr('font-size', null).attr('font-family', null);
     yAxis.select('.domain').remove();
-    let lw = 0; yAxis.selectAll('text').attr('fill','var(--color-fg-muted)').style('font-size','var(--sd-fs)').each(function(){ lw = Math.max(lw, this.getComputedTextLength()); });
+    let lw = 0; yAxis.selectAll('text').attr('fill','var(--color-fg-muted)').style('font-size','var(--sd-ax)').each(function(){ lw = Math.max(lw, this.getComputedTextLength()); });
     mg.l = lw + 10; yAxis.attr('transform', `translate(${mg.l - 4},0)`);
-    svg.append('text').attr('x', 2).attr('y', 28).attr('fill','var(--color-fg-muted)').style('font-size','var(--sd-fs)').text('(คน)');
-    const avgLab = svg.append('text').attr('fill','var(--color-fg-muted)').style('font-size','var(--sd-fs)').attr('dominant-baseline','middle').text('เฉลี่ย ' + d3.format(',.0f')(avgV));
-    mg.r = avgLab.node().getComputedTextLength() + 14;
-    const x = d3.scaleBand(series.map(lab), [mg.l, W - mg.r]).padding(TL ? 0.18 : 0.28);
-    svg.insert('g', ':first-child').selectAll('line').data(y.ticks(5)).join('line').attr('x1', mg.l).attr('x2', W - mg.r).attr('y1', d => y(d)).attr('y2', d => y(d)).attr('stroke','var(--cds-chart-grid)');
+    svg.append('text').attr('x', 2).attr('y', 28).attr('fill','var(--color-fg-muted)').style('font-size','var(--sd-ax)').text('(คน)');
+    const avgLab = svg.append('text').attr('fill','var(--color-fg-muted)').style('font-size','var(--sd-ax)').attr('dominant-baseline','middle').text('เฉลี่ย ' + d3.format(',.0f')(avgV));
+    // On a phone the average label sits on its line inside the plot instead of taking a right margin.
+    if (narrow) avgLab.attr('text-anchor','end').attr('dominant-baseline','auto').attr('stroke','var(--color-panel)').attr('stroke-width', 4).attr('paint-order','stroke');
+    else mg.r = avgLab.node().getComputedTextLength() + 14;
+    const SW = narrow ? Math.max(W, Math.ceil(mg.l + mg.r + series.length * 20)) : W;
+    if (SW > W) svg.attr('width', SW).attr('viewBox', `0 0 ${SW} ${H}`);
+    const x = d3.scaleBand(series.map(lab), [mg.l, SW - mg.r]).padding(TL ? 0.18 : 0.28);
+    svg.insert('g', ':first-child').selectAll('line').data(y.ticks(5)).join('line').attr('x1', mg.l).attr('x2', SW - mg.r).attr('y1', d => y(d)).attr('y2', d => y(d)).attr('stroke','var(--cds-chart-grid)');
     const xa = svg.append('g').attr('transform', `translate(0,${H - mg.b})`).call(d3.axisBottom(x).tickSize(0).tickFormat(t => TL ? t.split(' ')[0] : t)).attr('font-size', null).attr('font-family', null);
     xa.select('.domain').attr('stroke','var(--cds-chart-axis)');
-    xa.selectAll('text').attr('fill','var(--color-fg-muted)').attr('dy','1.1em').style('font-size','var(--sd-fs)');
+    xa.selectAll('text').attr('fill','var(--color-fg-muted)').attr('dy','1.1em').style('font-size','var(--sd-ax)');
     let maxTick = 0; xa.selectAll('text').each(function(){ maxTick = Math.max(maxTick, this.getComputedTextLength()); });
-    if (maxTick > x.step() - 4) xa.selectAll('.tick').each(function(d, i){ if (i % 2) d3.select(this).select('text').remove(); });
+    // Phones: tilt the month names so every month keeps its label. Desktop: drop every other label, as before.
+    if (maxTick > x.step() - 4 && narrow) xa.selectAll('text').attr('y', 0).attr('x', -4).attr('dy', '.9em').attr('transform', 'rotate(-45)').attr('text-anchor', 'end');
+    else if (maxTick > x.step() - 4) xa.selectAll('.tick').each(function(d, i){ if (i % 2) d3.select(this).select('text').remove(); });
     if (TL) {
       const yrs = [['ปี 2568', y68], ['ปี 2569', cur]];
       for (const [t, arr] of yrs) {
@@ -733,20 +781,21 @@ dash.onData(() => {
       .attr('text-anchor','middle').attr('fill','var(--color-fg)').style('font-size','var(--sd-fs)').style('font-weight', d => isTop(d) ? 'var(--cds-font-weight-medium)' : null).each(function(d) {
         const el = d3.select(this); el.text(null);
         const rank = ranked.indexOf(d);
-        if (rank < 3) el.append('tspan').style('font-size', 'var(--sd-h)').text(['🥇','🥈','🥉'][rank] + (showNums ? ' ' : ''));
+        if (rank < 3) el.append('tspan').style('font-size', narrow ? 'var(--sd-ax)' : 'var(--sd-h)').text(['🥇','🥈','🥉'][rank] + (showNums ? ' ' : ''));
         else if (isTop(d) && showNums) el.append('tspan').text('▲ ');
         if (showNums) el.append('tspan').text(d3.format(',')(val(d)));
       });
     if (!TL) {
       const pline = d3.line().x(d => x(lab(d)) + x.bandwidth()/2).y(d => y(pval(d)));
-      svg.append('path').datum(series).attr('d', pline).attr('fill','none').attr('stroke','var(--color-fg)').attr('stroke-width', 3).attr('stroke-dasharray','8 6').attr('stroke-linecap','round').attr('opacity', .75);
-      svg.append('g').selectAll('circle').data(series).join('circle').attr('cx', d => x(lab(d)) + x.bandwidth()/2).attr('cy', d => y(pval(d))).attr('r', 5).attr('fill','var(--color-panel)').attr('stroke','var(--color-fg)').attr('stroke-width', 2.5);
+      svg.append('path').datum(series).attr('d', pline).attr('fill','none').attr('stroke','var(--color-fg)').attr('stroke-width', narrow ? 2 : 3).attr('stroke-dasharray','8 6').attr('stroke-linecap','round').attr('opacity', .75);
+      svg.append('g').selectAll('circle').data(series).join('circle').attr('cx', d => x(lab(d)) + x.bandwidth()/2).attr('cy', d => y(pval(d))).attr('r', narrow ? 3.5 : 5).attr('fill','var(--color-panel)').attr('stroke','var(--color-fg)').attr('stroke-width', narrow ? 2 : 2.5);
     }
     const ya = y(avgV);
-    svg.append('line').attr('x1', mg.l).attr('x2', W - mg.r).attr('y1', ya).attr('y2', ya).attr('stroke','var(--cds-chart-reference)').attr('stroke-dasharray','4 4');
-    avgLab.attr('x', W - mg.r + 8).attr('y', ya);
+    svg.append('line').attr('x1', mg.l).attr('x2', SW - mg.r).attr('y1', ya).attr('y2', ya).attr('stroke','var(--cds-chart-reference)').attr('stroke-dasharray','4 4');
+    // When the chart scrolls, keep the label at the left end, which is the part in view.
+    if (narrow) avgLab.attr('text-anchor', SW > W ? 'start' : 'end').attr('x', SW > W ? mg.l + 4 : SW - mg.r).attr('y', ya - 6).raise(); else avgLab.attr('x', W - mg.r + 8).attr('y', ya);
     svg.append('g').selectAll('rect').data(series).join('rect').attr('x', d => x(lab(d)) - x.step()*x.paddingInner()/2).attr('width', x.step()).attr('y', mg.t).attr('height', H - mg.t - mg.b).attr('fill','transparent')
-      .on('mousemove', (ev, d) => {
+      .on('pointermove pointerdown', (ev, d) => {
         tip.replaceChildren();
         const has = d.kind === 'month' || d.kind === 'y68';
         const h = document.createElement('div'); h.className='d'; h.textContent = has ? (TL ? d.label : d.month_name) + ' · ' + (NW ? 'เพื่อนสมาชิกใหม่ ' : 'รวม ') + d3.format(',')(val(d)) : d.month_name + ' · ยังไม่มีข้อมูลปีนี้'; tip.appendChild(h);
@@ -756,7 +805,7 @@ dash.onData(() => {
         const [px, py] = d3.pointer(ev, chart); const tw = tip.offsetWidth;
         tip.style.left = Math.min(Math.max(0, px + 12), chart.clientWidth - tw) + 'px'; tip.style.top = Math.max(0, py - 40) + 'px';
       })
-      .on('mouseleave', () => { tip.style.display = 'none'; });
+      .on('pointerleave', ev => { if (ev.pointerType === 'mouse') tip.style.display = 'none'; });
   } else if (m.status === 'error') {
     failRow(tb, hcols.length); const d = document.createElement('div'); d.className='fail'; d.textContent='Failed to load'; chart.appendChild(d);
   } else tb.replaceChildren();
